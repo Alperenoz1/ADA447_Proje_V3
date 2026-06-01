@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.py[cod]
+*.so
+.Python
+*.egg-info/
+
+# Notebook
+.ipynb_checkpoints/
+
+# Veri (büyük olabilir, yeniden çekilebilir)
+data/bist_raw/*.csv
+data/advalstm_format/
+
+# Model ağırlıkları
+*.h5
+*.pt
+*.pth
+*.ckpt
+saved_model/
+
+# Tmp
+tmp/
+*.tmp
+
+# Repos (klonlar)
+repos/Adv-ALSTM/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Sonuçlar
+results/lstm/*.json
+results/alstm/*.json

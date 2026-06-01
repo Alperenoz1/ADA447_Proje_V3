@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Adv-ALSTM BIST Stock Direction Prediction - Architecture Report</title>
+<style>
+:root { --accent:#0074D9; --accent2:#FF4136; --bg:#ffffff; --fg:#1a1a1a;
+        --muted:#666; --border:#e1e4e8; --codebg:#f6f8fa; }
+* { box-sizing: border-box; }
+body {
+  font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  line-height: 1.65; color: var(--fg); background: #f0f2f5;
+  margin: 0; padding: 40px 20px;
+}
+.container {
+  max-width: 880px; margin: 0 auto; background: var(--bg);
+  padding: 56px 64px; border-radius: 10px;
+  box-shadow: 0 2px 18px rgba(0,0,0,0.08);
+}
+h1 { font-size: 2em; border-bottom: 3px solid var(--accent);
+     padding-bottom: 12px; margin-top: 0; }
+h2 { font-size: 1.45em; border-bottom: 1px solid var(--border);
+     padding-bottom: 6px; margin-top: 2em; color: #0a3d62; }
+h3 { font-size: 1.15em; margin-top: 1.6em; color: #1e5288; }
+h4 { font-size: 1.02em; color: var(--muted); }
+p { margin: 0.8em 0; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+code {
+  background: var(--codebg); padding: 2px 6px; border-radius: 4px;
+  font-family: "SF Mono", Consolas, "Courier New", monospace;
+  font-size: 0.88em; color: #d6336c;
+}
+pre {
+  background: var(--codebg); border: 1px solid var(--border);
+  border-radius: 8px; padding: 16px 20px; overflow-x: auto;
+  line-height: 1.4;
+}
+pre code {
+  background: none; padding: 0; color: #24292e; font-size: 0.85em;
+  white-space: pre;
+}
+table {
+  border-collapse: collapse; width: 100%; margin: 1.2em 0;
+  font-size: 0.92em;
+}
+th, td { border: 1px solid var(--border); padding: 9px 13px; text-align: left; }
+th { background: var(--accent); color: #fff; font-weight: 600; }
+tr:nth-child(even) { background: #fafbfc; }
+tr:hover { background: #eef5fd; }
+blockquote {
+  border-left: 4px solid var(--accent); margin: 1.2em 0;
+  padding: 8px 18px; background: #f0f7ff; color: #333; border-radius: 4px;
+}
+strong { color: #0a3d62; }
+hr { border: none; border-top: 1px solid var(--border); margin: 2.4em 0; }
+ul, ol { padding-left: 1.6em; }
+li { margin: 0.3em 0; }
+.footer {
+  margin-top: 3em; padding-top: 16px; border-top: 1px solid var(--border);
+  color: var(--muted); font-size: 0.82em; text-align: center;
+}
+@media print {
+  body { background: #fff; padding: 0; }
+  .container { box-shadow: none; padding: 20px; max-width: 100%; }
+}
+</style>
+</head>
+<body>
+<div class="container">
+<h1 id="architecture-summary-lstm-alstm-adv-alstm">Architecture Summary — LSTM / ALSTM / Adv-ALSTM</h1>
+<p><strong>Deep Learning Course Project — Borsa İstanbul next-day direction prediction</strong><br />
+<strong>Reference:</strong> Feng et al. (2019), <em>Enhancing Stock Movement Prediction with Adversarial Training</em>, IJCAI.</p>
+<p>A short, plain overview of how the model is built. (For the full metric breakdown see <code>Metrics.html</code>.)</p>
+<hr />
+<h2 id="1-what-the-model-does">1. What the model does</h2>
+<p>We show the network a short window of recent trading days. Each day is described by <strong>11 numbers</strong> (price-movement and momentum features). The network reads the window in order and outputs <strong>one guess</strong>: will the stock close <strong>UP</strong> or <strong>DOWN</strong> tomorrow? It is a binary (two-class) classifier.</p>
+<p>Three model variants share the <strong>same backbone</strong> and differ only in what is added on top:</p>
+<ul>
+<li><strong>LSTM</strong> — the plain version.</li>
+<li><strong>ALSTM</strong> — LSTM <strong>+ attention</strong>.</li>
+<li><strong>Adv-ALSTM</strong> — ALSTM <strong>+ adversarial training</strong>.</li>
+</ul>
+<hr />
+<h2 id="2-the-pipeline-alstm-adv-alstm">2. The pipeline (ALSTM / Adv-ALSTM)</h2>
+<pre><code>   INPUT          PROJECTION        LSTM              ATTENTION          CONCAT            CLASSIFIER     OUTPUT
+ ┌─────────┐    ┌───────────┐    ┌───────────┐    ┌──────────────┐   ┌──────────────┐   ┌──────────┐   ┌─────────┐
+ │ 5 days  │ -&gt; │ Linear    │ -&gt; │ memory    │ -&gt; │ weight the   │ -&gt;│ h_T  +  a_con│ -&gt;│ Linear   │-&gt; │ sign()  │
+ │ × 11    │    │ 11 -&gt; 11  │    │ units     │    │ 5 days, then │   │ (last day +  │   │ → 1      │   │ UP/DOWN │
+ │ features│    │ + tanh    │    │ (4 or 32) │    │ blend (a_con)│   │  context)    │   │ = logit  │   │         │
+ └─────────┘    └───────────┘    └───────────┘    └──────────────┘   └──────────────┘   └──────────┘   └─────────┘
+                                                        │  (ALSTM / Adv-ALSTM only)  │
+                                                        └────────────────────────────┘
+
+ Adv-ALSTM only:  a tiny worst-case nudge (ε·δ) is added to the CONCAT vector
+                  before the classifier, and the SAME classifier is reused.
+
+ Vanilla LSTM:    skips ATTENTION and CONCAT — only the last day's memory (h_T)
+                  goes straight to the classifier.
+</code></pre>
+<p><em>(A high-resolution version of this diagram is in <code>results/figures/architecture.png</code>.)</em></p>
+<hr />
+<h2 id="3-layer-by-layer">3. Layer by layer</h2>
+<ol>
+<li>
+<p><strong>Input</strong> — a window of recent days, shape <code>[batch, days, 11]</code>. The window slides one day at a time, so each prediction uses the days just before the target day.</p>
+</li>
+<li>
+<p><strong>Input Projection</strong> — a small learned layer, <code>Linear(11 → 11)</code> followed by <code>tanh</code>. It keeps the size the same; it just reshapes the raw features into a form the LSTM digests more easily.</p>
+</li>
+<li>
+<p><strong>LSTM</strong> — the memory engine. It reads the days in order and keeps a running memory (the "hidden state"). Its size is the <strong>unit</strong> count: <strong>32</strong> for Vanilla LSTM, <strong>4</strong> for the two attention models. It produces one memory vector per day.</p>
+</li>
+<li>
+<p><strong>Attention</strong> <em>(ALSTM / Adv-ALSTM only)</em> — instead of using only the last day, attention scores <strong>how important each day is</strong>, turns those scores into weights that sum to 1 (softmax), and blends all the days into a single <strong>context vector</strong> <code>a_con</code>.</p>
+</li>
+<li>
+<p><strong>Concatenation</strong> <em>(ALSTM / Adv-ALSTM only)</em> — the last day's memory <code>h_T</code> and the attention context <code>a_con</code> are glued together into one longer vector, <code>fea_con</code>, so the model uses both "what just happened" and "what mattered most".</p>
+</li>
+<li>
+<p><strong>Classifier</strong> — a final <code>Linear(… → 1)</code> layer collapses everything into a single number, the <strong>logit</strong>.</p>
+</li>
+<li>
+<p><strong>Output</strong> — the <strong>sign</strong> of the logit is the answer: positive → <strong>UP</strong>, negative → <strong>DOWN</strong>.</p>
+</li>
+</ol>
+<p><strong>Adversarial step (Adv-ALSTM only):</strong> during training, a tiny worst-case perturbation <code>ε·δ</code> (ε = 0.05) is added to <code>fea_con</code> and pushed through the <strong>same</strong> classifier. Forcing the model to stay correct on this hardened version makes its decisions more robust.</p>
+<hr />
+<h2 id="4-the-three-models-at-a-glance">4. The three models at a glance</h2>
+<table>
+<thead>
+<tr>
+<th>Feature</th>
+<th>Vanilla LSTM</th>
+<th>ALSTM</th>
+<th>Adv-ALSTM</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Attention</td>
+<td>–</td>
+<td>✓</td>
+<td>✓</td>
+</tr>
+<tr>
+<td>Adversarial training</td>
+<td>–</td>
+<td>–</td>
+<td>✓</td>
+</tr>
+<tr>
+<td>Memory units (U)</td>
+<td>32</td>
+<td>4</td>
+<td>4</td>
+</tr>
+<tr>
+<td>Window length</td>
+<td>10 days</td>
+<td>5 days</td>
+<td>5 days</td>
+</tr>
+<tr>
+<td>Classifier input</td>
+<td>last day <code>h_T</code></td>
+<td><code>h_T</code> + context</td>
+<td><code>h_T</code> + context</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="5-shapes-at-a-glance-alstm-adv-alstm">5. Shapes at a glance (ALSTM / Adv-ALSTM)</h2>
+<pre><code>[B, 5, 11] → (projection) → [B, 5, 11] → (LSTM) → [B, 5, 4]
+           → (attention + concat) → fea_con [B, 8] → (classifier) → logit [B, 1] → UP / DOWN
+</code></pre>
+<p><code>B</code> = batch size · 11 = features per day · 5 = days in the window · 4 = memory units · 8 = 2 × 4 (last day + context).</p>
+<hr />
+<h2 id="6-training-in-one-line">6. Training in one line</h2>
+<p>Hinge loss · Adam optimizer (learning rate 0.01) · 50 epochs · batch size 1024. The model is selected on the validation set and reported on a held-out test set it never saw during training.</p>
+<div class="footer">Deep Learning Course Project &middot; 2026 &middot;
+Feng et al. (2019) IJCAI &mdash; BIST adaptation</div>
+</div>
+</body>
+</html>

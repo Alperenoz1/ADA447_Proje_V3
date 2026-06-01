@@ -1,0 +1,22 @@
+{
+  "majority_class": {
+    "acc": 0.519,
+    "mcc": 0.0
+  },
+  "persistence": {
+    "acc": 0.5197,
+    "mcc": 0.038
+  },
+  "random_theoretical": {
+    "acc": 0.5,
+    "mcc": 0.0
+  },
+  "meta": {
+    "n_test_instances": 1424,
+    "test_up_ratio": 0.481,
+    "majority_class": "down",
+    "tes_date": "2024-01-02",
+    "seq": 5,
+    "generated": "2026-05-29 19:07:23"
+  }
+}
